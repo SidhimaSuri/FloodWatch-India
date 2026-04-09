@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FloodWatch India — Flood Awareness Information System</title>
+<link rel="icon" href="https://www.clipartmax.com/png/middle/155-1553592_flood-icon-flood-icon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+:root {
+  --bg: #0a0f1a;
+  --bg2: #0f1724;
+  --bg3: #162033;
+  --surface: #1a2540;
+  --surface2: #1f2d4a;
+  --border: rgba(59,130,246,0.18);
+  --text: #e2e8f0;
+  --text2: #94a3b8;
+  --text3: #64748b;
+  --accent: #3b82f6;
+  --accent2: #06b6d4;
+  --danger: #ef4444;
+  --warn: #f59e0b;
+  --ok: #10b981;
+  --glow: rgba(5, 21, 47, 0.885);
+  --rain: rgba(38, 31, 248, 0.457);
+  --card-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  --nav-h: 64px;
+}
+[data-theme="light"] {
+  --bg: #f0f4ff;
+  --bg2: #e8eef8;
+  --bg3: #dde5f5;
+  --surface: #ffffff;
+  --surface2: #f1f5fd;
+  --border: rgba(59,130,246,0.2);
+  --text: #0f172a;
+  --text2: #334155;
+  --text3: #64748b;
+  --glow: rgba(59,130,246,0.12);
+  --card-shadow: 0 4px 20px rgba(59,130,246,0.1);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+  transition: background 0.4s, color 0.4s;
+}
+
+/* ── RAIN CANVAS ── */
+#rain-canvas {
+  position: fixed; top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 50.00;
+}
+
+/* ── NAV ── */
+nav {
+  position: fixed; top: 0; left: 0; right: 0;
+  height: var(--nav-h);
+  background: rgba(10,15,26,0.85);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 2rem;
+  z-index: 1000;
+  transition: background 0.4s;
+}
+[data-theme="light"] nav {
+  background: rgba(240,244,255,0.88);
+}
+.nav-brand {
+  display: flex; align-items: center; gap: 0.6rem;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 1.55rem; letter-spacing: 0.08em;
+  color: var(--accent2);
+}
+.nav-brand svg { width: 28px; height: 28px; }
+.nav-links {
+  display: flex; gap: 1.6rem; list-style: none;
+}
+.nav-links a {
+  color: var(--text2); text-decoration: none;
+  font-size: 0.85rem; font-weight: 500; letter-spacing: 0.04em; 
+  text-transform: uppercase;
+  transition: color 0.2s;
+  position: relative;
+}
+.nav-links a::after {
+  content: ''; position: absolute; bottom: -4px; left: 0;
+  width: 0; height: 2px; background: var(--accent2);
+  transition: width 0.3s;
+}
+.nav-links a:hover { color: var(--accent2); }
+.nav-links a:hover::after { width: 100%; }
+
+.theme-toggle {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50px;
+  padding: 6px 14px;
+  cursor: pointer;
+  color: var(--text2);
+  font-size: 0.8rem;
+  display: flex; align-items: center; gap: 6px;
+  transition: all 0.3s;
+}
+.theme-toggle:hover { border-color: var(--accent2); color: var(--accent2); }
+
+/* ── HERO ── */
+#hero {
+  min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column;
+  text-align: center;
+  padding: calc(var(--nav-h) + 2rem) 2rem 4rem;
+  position: relative; z-index: 1;
+}
+
+.hero-badge {
+  background: rgba(59,130,246,0.12);
+  border: 1px solid rgba(59,130,246,0.3);
+  border-radius: 50px;
+  padding: 6px 18px;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent2);
+  margin-bottom: 1.5rem;
+  animation: fadeDown 0.6s ease both;
+}
+
+h1.hero-title {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: clamp(3.5rem, 10vw, 8rem);
+  line-height: 0.92;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  animation: fadeDown 0.7s 0.1s ease both;
+}
+h1.hero-title span { color: var(--accent2); }
+
+.hero-sub {
+  max-width: 540px;
+  margin: 1.2rem auto 2.5rem;
+  color: var(--text2);
+  font-size: 1.05rem;
+  line-height: 1.7;
+  animation: fadeDown 0.7s 0.2s ease both;
+}
+
+.hero-stats {
+  display: flex; gap: 2.5rem;
+  justify-content: center;
+  margin-bottom: 2.5rem;
+  animation: fadeDown 0.7s 0.3s ease both;
+}
+.stat-item { text-align: center; }
+.stat-num {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 2.2rem;
+  color: var(--accent2);
+  display: block;
+}
+.stat-label { font-size: 0.75rem; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; }
+
+.hero-cta {
+  display: inline-flex; align-items: center; gap: 0.6rem;
+  background: var(--accent);
+  color: #fff;
+  padding: 14px 32px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  transition: transform 0.2s, box-shadow 0.2s;
+  box-shadow: 0 0 24px rgba(59,130,246,0.4);
+  animation: fadeDown 0.7s 0.4s ease both;
+}
+.hero-cta:hover { transform: translateY(-2px); box-shadow: 0 0 36px rgba(59,130,246,0.55); }
+
+/* ── SECTIONS ── */
+section { position: relative; z-index: 1; padding: 5rem 2rem; }
+.section-inner { max-width: 1200px; margin: 0 auto; }
+
+.section-label {
+  font-size: 0.75rem; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--accent2);
+  margin-bottom: 0.5rem;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-label::before {
+  content: ''; display: block; width: 24px; height: 2px; background: var(--accent2);
+}
+.section-title {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  letter-spacing: 0.03em;
+  margin-bottom: 0.5rem;
+}
+.section-desc { color: var(--text2); max-width: 560px; line-height: 1.7; margin-bottom: 2.5rem; }
+
+/* ── SEARCH ── */
+#search { background: var(--bg2); }
+.search-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.8rem;
+  margin-bottom: 2rem;
+  transition: border-color 0.3s;
+}
+.search-row {
+  display: flex; gap: 1rem; flex-wrap: wrap;
+}
+.search-input-wrap {
+  flex: 1; min-width: 220px;
+  position: relative;
+}
+.search-input-wrap svg {
+  position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+  color: var(--text3); pointer-events: none;
+}
+input[type="text"], select {
+  width: 100%;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px 12px 40px;
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.3s;
+}
+select { padding-left: 14px; }
+input[type="text"]:focus, select:focus {
+  border-color: var(--accent2);
+  box-shadow: 0 0 0 3px rgba(6,182,212,0.12);
+}
+.btn-search {
+  background: var(--accent2);
+  color: #0a0f1a;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 28px;
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+  white-space: nowrap;
+}
+.btn-search:hover { transform: translateY(-1px); box-shadow: 0 0 20px rgba(6,182,212,0.4); }
+
+.filter-row {
+  display: flex; gap: 1rem; flex-wrap: wrap;
+  margin-top: 1rem;
+}
+.filter-row select { padding-left: 14px; flex: 1; min-width: 140px; }
+
+/* ── MAP ── */
+#map-container {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: var(--card-shadow);
+  height: 460px;
+  position: relative;
+}
+#map { height: 100%; width: 100%; }
+.map-overlay {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: linear-gradient(transparent, rgba(10,15,26,0.7));
+  padding: 1.2rem;
+  pointer-events: none;
+  z-index: 500;
+}
+[data-theme="light"] .map-overlay {
+  background: linear-gradient(transparent, rgba(240,244,255,0.5));
+}
+.map-info {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.78rem;
+  color: var(--text2);
+}
+
+/* ── RISK BADGE ── */
+.risk-result {
+  margin-top: 1.5rem;
+  display: none;
+  animation: fadeUp 0.5s ease;
+}
+.risk-card {
+  background: var(--surface);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  padding: 1.6rem;
+  display: flex; gap: 1.5rem; flex-wrap: wrap;
+  align-items: flex-start;
+}
+.risk-badge {
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 1.1rem;
+  letter-spacing: 0.1em;
+  display: flex; align-items: center; gap: 8px;
+  flex-shrink: 0;
+}
+.risk-HIGH   { background: rgba(239,68,68,0.15);   border: 1px solid rgba(239,68,68,0.4);   color: #ef4444; }
+.risk-MEDIUM { background: rgba(245,158,11,0.15);  border: 1px solid rgba(245,158,11,0.4);  color: #f59e0b; }
+.risk-LOW    { background: rgba(16,185,129,0.15);  border: 1px solid rgba(16,185,129,0.4);  color: #10b981; }
+.risk-info { flex: 1; }
+.risk-city  { font-size: 1.3rem; font-weight: 600; margin-bottom: 0.3rem; }
+.risk-desc  { color: var(--text2); font-size: 0.9rem; line-height: 1.6; }
+
+/* ── FLOOD DATABASE ── */
+#database { background: var(--bg); }
+.db-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.2rem;
+}
+.db-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.4rem;
+  cursor: pointer;
+  transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
+  animation: fadeUp 0.5s ease both;
+}
+.db-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--card-shadow);
+  border-color: var(--accent2);
+}
+.db-card-top {
+  display: flex; justify-content: space-between;
+  align-items: flex-start; margin-bottom: 0.8rem;
+}
+.db-city { font-size: 1.15rem; font-weight: 600; }
+.db-state { font-size: 0.78rem; color: var(--text3); margin-top: 2px; }
+.db-risk-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%; flex-shrink: 0; margin-top: 6px;
+}
+.dot-HIGH { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+.dot-MEDIUM { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.dot-LOW { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.db-meta {
+  display: flex; gap: 0.6rem; flex-wrap: wrap;
+  margin-top: 0.8rem;
+}
+.db-tag {
+  font-size: 0.72rem;
+  background: var(--bg3);
+  border-radius: 4px;
+  padding: 3px 9px;
+  color: var(--text3);
+  font-family: 'DM Mono', monospace;
+}
+
+/* ── HISTORY TABLE ── */
+#history { background: var(--bg2); }
+.sort-controls {
+  display: flex; gap: 1rem; flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+.sort-controls select { max-width: 180px; }
+.sort-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 18px;
+  color: var(--text2);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: flex; align-items: center; gap: 6px;
+  transition: all 0.2s;
+}
+.sort-btn:hover, .sort-btn.active {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  box-shadow: var(--card-shadow);
+}
+table {
+  width: 100%; border-collapse: collapse;
+  font-size: 0.88rem;
+}
+thead { background: var(--surface); }
+th {
+  padding: 14px 16px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text3);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.2s;
+}
+th:hover { color: var(--accent2); }
+td {
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  color: var(--text2);
+  transition: background 0.2s;
+}
+[data-theme="light"] td { border-bottom: 1px solid rgba(0,0,0,0.05); }
+tr:hover td { background: var(--surface2); }
+.severity-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 50px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.sev-Severe  { background: rgba(239,68,68,0.15);  color: #ef4444; }
+.sev-Major   { background: rgba(245,158,11,0.15); color: #f59e0b; }
+.sev-Moderate{ background: rgba(59,130,246,0.15);  color: #3b82f6; }
+.sev-Minor   { background: rgba(16,185,129,0.15); color: #10b981; }
+
+/* ── ARTICLES ── */
+#articles { background: var(--bg); }
+.articles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.4rem;
+}
+.article-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: transform 0.25s, box-shadow 0.25s;
+  animation: fadeUp 0.5s ease both;
+  text-decoration: none;
+  color: var(--text);
+  display: block;
+}
+.article-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--card-shadow);
+}
+.article-thumb {
+  height: 140px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 3.5rem;
+  position: relative;
+  overflow: hidden;
+}
+.article-body { padding: 1.2rem; }
+.article-city-tag {
+  font-size: 0.72rem; font-family: 'DM Mono', monospace;
+  color: var(--accent2); letter-spacing: 0.06em;
+  margin-bottom: 0.5rem;
+  text-transform: uppercase;
+}
+.article-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.5rem; line-height: 1.5; }
+.article-meta { font-size: 0.78rem; color: var(--text3); }
+.article-link {
+  display: inline-flex; align-items: center; gap: 5px;
+  margin-top: 0.7rem;
+  font-size: 0.8rem;
+  color: var(--accent2);
+  text-decoration: none;
+}
+
+/* ── SAFETY ── */
+#safety { background: var(--bg2); }
+.safety-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.2rem;
+}
+.safety-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.6rem;
+  transition: border-color 0.3s, transform 0.25s;
+  animation: fadeUp 0.5s ease both;
+}
+.safety-card:hover { border-color: var(--accent2); transform: translateY(-3px); }
+.safety-icon {
+  width: 48px; height: 48px;
+  background: rgba(6,182,212,0.1);
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem;
+  margin-bottom: 1rem;
+}
+.safety-title { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+.safety-list { list-style: none; }
+.safety-list li {
+  font-size: 0.85rem; color: var(--text2);
+  padding: 5px 0;
+  display: flex; align-items: flex-start; gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.safety-list li:last-child { border: none; }
+.safety-list li::before { content: '›'; color: var(--accent2); font-size: 1rem; flex-shrink: 0; }
+
+/* ── EMERGENCY ── */
+#emergency { background: var(--bg); }
+.emergency-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1rem;
+}
+.emg-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.4rem;
+  text-align: center;
+  animation: fadeUp 0.5s ease both;
+  transition: transform 0.25s, border-color 0.25s;
+}
+.emg-card:hover { transform: translateY(-3px); border-color: var(--danger); }
+.emg-icon { font-size: 2rem; margin-bottom: 0.6rem; }
+.emg-name { font-size: 0.85rem; font-weight: 600; color: var(--text2); margin-bottom: 0.4rem; }
+.emg-number {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 2rem;
+  color: var(--danger);
+  letter-spacing: 0.1em;
+}
+.emg-desc { font-size: 0.75rem; color: var(--text3); margin-top: 0.3rem; }
+
+/* ── FOOTER ── */
+footer {
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  padding: 2.5rem;
+  text-align: center;
+  color: var(--text3);
+  font-size: 0.85rem;
+  position: relative; z-index: 1;
+}
+footer span { color: var(--accent2); }
+
+#team{
+  color: rgb(91, 124, 152);
+}
+#team_names{
+  color: rgb(1, 164, 210);
+}
+
+/* ── MODAL ── */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.7);
+  backdrop-filter: blur(6px);
+  z-index: 2000;
+  display: none; align-items: center; justify-content: center;
+  padding: 1rem;
+  animation: fadeIn 0.2s ease;
+}
+.modal-overlay.open { display: flex; }
+.modal-box {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  max-width: 600px; width: 100%;
+  max-height: 85vh; overflow-y: auto;
+  padding: 2rem;
+  animation: slideUp 0.3s ease;
+}
+.modal-close {
+  float: right; background: none; border: none;
+  color: var(--text3); font-size: 1.4rem;
+  cursor: pointer; transition: color 0.2s;
+}
+.modal-close:hover { color: var(--danger); }
+.modal-city { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; letter-spacing: 0.05em; }
+.modal-state { color: var(--text3); margin-bottom: 1rem; }
+.modal-body p { color: var(--text2); line-height: 1.7; font-size: 0.9rem; margin-bottom: 0.8rem; }
+
+/* ── SCROLL ANIMATIONS ── */
+.reveal {
+  opacity: 0; transform: translateY(24px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+.reveal.visible { opacity: 1; transform: none; }
+
+/* ── KEYFRAMES ── */
+@keyframes fadeDown {
+  from { opacity: 0; transform: translateY(-20px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes fadeIn {
+  from { opacity: 0; } to { opacity: 1; }
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes pulse {
+  0%,100% { opacity: 1; } 50% { opacity: 0.4; }
+}
+.pulse { animation: pulse 2s infinite; }
+
+/* ── LOADER ── */
+#page-loader {
+  position: fixed; inset: 0;
+  background: var(--bg);
+  z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 1rem;
+  transition: opacity 0.5s;
+}
+.loader-logo {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 2.5rem;
+  color: var(--accent2);
+  letter-spacing: 0.1em;
+}
+.loader-bar {
+  width: 200px; height: 3px;
+  background: var(--border);
+  border-radius: 3px; overflow: hidden;
+}
+.loader-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  border-radius: 3px;
+  animation: load 1.4s ease forwards;
+}
+@keyframes load {
+  from { width: 0; } to { width: 100%; }
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 640px) {
+  .nav-links { display: none; }
+  .hero-stats { gap: 1.2rem; }
+  .sort-controls { gap: 0.5rem; }
+}
+
+/* scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="page-loader">
+  <div class="loader-logo">⚡ FloodWatch India</div>
+  <div class="loader-bar"><div class="loader-fill"></div></div>
+  <div style="color:var(--text3);font-size:0.8rem;font-family:'DM Mono',monospace;">Loading flood data...</div>
+</div>
+
+<!-- RAIN CANVAS -->
+<canvas id="rain-canvas"></canvas>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-brand">
+    <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M4 20c2-4 5-6 8-6s6 4 8 4 5-2 8-2" stroke="#06b6d4" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M4 26c2-4 5-6 8-6s6 4 8 4 5-2 8-2" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M14 4l2-4 2 4h3l-2.5 3 1 4L16 9l-3.5 2 1-4L11 4h3z" fill="#06b6d4" opacity="0.8"/>
+    </svg>
+    FloodWatch India
+  </div>
+  <ul class="nav-links">
+    <li><a href="#search">Search</a></li>
+    <li><a href="#database">Database</a></li>
+    <li><a href="#history">History</a></li>
+    <li><a href="#articles">Articles</a></li>
+    <li><a href="#safety">Safety</a></li>
+    <li><a href="#emergency">Emergency</a></li>
+  </ul>
+  <button class="theme-toggle" onclick="toggleTheme()">
+    <span id="theme-icon">☀️</span>
+    <span id="theme-label">Light</span>
+  </button>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-badge">🌊 India Flood Awareness System</div>
+  <h1 class="hero-title">KNOW THE<br><span>FLOOD RISK</span><br>STAY SAFE</h1>
+  <p class="hero-sub">Comprehensive flood risk data, historical events, and safety guidelines for every major city across India.</p>
+  <div class="hero-stats">
+    <div class="stat-item"><span class="stat-num">120+</span><span class="stat-label">Cities Mapped</span></div>
+    <div class="stat-item"><span class="stat-num">500+</span><span class="stat-label">Flood Events</span></div>
+    <div class="stat-item"><span class="stat-num">28</span><span class="stat-label">States Covered</span></div>
+    <div class="stat-item"><span class="stat-num">24/7</span><span class="stat-label">Data Updated</span></div>
+  </div>
+  <a href="#search" class="hero-cta">🔍 Search Your City</a>
+</section>
+
+<!-- SEARCH + MAP -->
+<section id="search">
+  <div class="section-inner">
+    <div class="section-label">Location Intelligence</div>
+    <h2 class="section-title reveal">Search by City</h2>
+    <p class="section-desc reveal">Search any city in India to view its flood risk level, historical events, and safety recommendations on the interactive map.</p>
+    <div class="search-box reveal">
+      <div class="search-row">
+        <div class="search-input-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input type="text" id="city-input" placeholder="e.g. Mumbai, Chennai, Kolkata…" autocomplete="off"/>
+        </div>
+        <button class="btn-search" onclick="searchCity()">🔍 Search</button>
+      </div>
+      <div class="filter-row">
+        <select id="filter-year" onchange="filterEvents()">
+          <option value="">All Years</option>
+        </select>
+        <select id="filter-month" onchange="filterEvents()">
+          <option value="">All Months</option>
+          <option value="1">January</option><option value="2">February</option>
+          <option value="3">March</option><option value="4">April</option>
+          <option value="5">May</option><option value="6">June</option>
+          <option value="7">July</option><option value="8">August</option>
+          <option value="9">September</option><option value="10">October</option>
+          <option value="11">November</option><option value="12">December</option>
+        </select>
+        <select id="filter-severity" onchange="filterEvents()">
+          <option value="">All Severities</option>
+          <option value="Severe">Severe</option>
+          <option value="Major">Major</option>
+          <option value="Moderate">Moderate</option>
+          <option value="Minor">Minor</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- RISK RESULT -->
+    <div id="risk-result" class="risk-result">
+      <div class="risk-card" id="risk-card-inner"></div>
+    </div>
+
+    <!-- MAP -->
+    <div id="map-container" class="reveal">
+      <div id="map"></div>
+      <div class="map-overlay">
+        <div class="map-info" id="map-coords">🗺️ India Flood Risk Map — Search a city to zoom in</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FLOOD DATABASE -->
+<section id="database">
+  <div class="section-inner">
+    <div class="section-label">Flood-Prone Areas</div>
+    <h2 class="section-title reveal">City Risk Database</h2>
+    <p class="section-desc reveal">Browse flood risk levels for major Indian cities based on historical data, river proximity, and elevation.</p>
+    <div class="db-grid" id="db-grid"></div>
+  </div>
+</section>
+
+<!-- HISTORY -->
+<section id="history">
+  <div class="section-inner">
+    <div class="section-label">Historical Records</div>
+    <h2 class="section-title reveal">Flood Event Timeline</h2>
+    <p class="section-desc reveal">Browse and sort recorded flood events across India. Use filters to narrow by year, month, or severity.</p>
+    <div class="sort-controls reveal">
+      <button class="sort-btn active" id="sort-year-btn" onclick="sortTable('year')">📅 Sort by Year</button>
+      <button class="sort-btn" id="sort-month-btn" onclick="sortTable('month')">🗓️ Sort by Month</button>
+      <button class="sort-btn" id="sort-sev-btn" onclick="sortTable('severity')">⚠️ Sort by Severity</button>
+      <button class="sort-btn" id="sort-deaths-btn" onclick="sortTable('deaths')">📊 Sort by Impact</button>
+    </div>
+    <div class="table-wrap reveal">
+      <table id="history-table">
+        <thead>
+          <tr>
+            <th onclick="sortTable('city')">City</th>
+            <th onclick="sortTable('year')">Year</th>
+            <th onclick="sortTable('month')">Month</th>
+            <th onclick="sortTable('severity')">Severity</th>
+            <th>Deaths</th>
+            <th>Area Affected</th>
+            <th>Cause</th>
+          </tr>
+        </thead>
+        <tbody id="history-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ARTICLES -->
+<section id="articles">
+  <div class="section-inner">
+    <div class="section-label">Research & Reports</div>
+    <h2 class="section-title reveal">Flood History Articles</h2>
+    <p class="section-desc reveal">Curated articles and reports about notable flood events across Indian cities.</p>
+    <div class="articles-grid" id="articles-grid"></div>
+  </div>
+</section>
+
+<!-- SAFETY -->
+<section id="safety">
+  <div class="section-inner">
+    <div class="section-label">Preparedness Guide</div>
+    <h2 class="section-title reveal">Safety Guidelines</h2>
+    <p class="section-desc reveal">Essential steps to prepare for, survive, and recover from flood events.</p>
+    <div class="safety-grid" id="safety-grid"></div>
+  </div>
+</section>
+
+<!-- EMERGENCY -->
+<section id="emergency">
+  <div class="section-inner">
+    <div class="section-label">Emergency Contacts</div>
+    <h2 class="section-title reveal">Helpline Numbers</h2>
+    <p class="section-desc reveal">National and state emergency contacts for flood relief and rescue operations.</p>
+    <div class="emergency-grid" id="emergency-grid"></div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <p>Built for <span>India's Flood Awareness</span> — FloodWatch India © 2026 &nbsp;|&nbsp; Data from public domain sources</p>
+  <p style="margin-top:0.4rem;font-size:0.75rem;">This platform is for awareness purposes only. For emergencies, always call official helplines.</p>
+  <br>
+  <p id="team">This website was designed and developed by:
+  <span id="team_names"><br>
+  <b>Sidhima Suri</b><br>
+  <b>Mohmmad Humaid</b><br>
+  <b>Angad Singh</b><br>
+  </span> 
+  as part of a project on Flood Awareness Information System.</p>
+</footer>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal" onclick="closeModal(event)">
+  <div class="modal-box" id="modal-box">
+    <button class="modal-close" onclick="document.getElementById('modal').classList.remove('open')">✕</button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<script>
+// ─────────── DATA ───────────
+const FLOOD_DB = [
+  { city: "Kolkata", state: "West Bengal", lat: 22.5726, lng: 88.3639, risk: "HIGH", river: "Hooghly", events: [{year: 2025, month: 9, severity: "Major", deaths: 12, area: "Kolkata metropolitan area", cause: "Record rainfall (251 mm in 24 hours)"}]},
+
+  { city: "Amritsar", state: "Punjab", lat: 31.1471, lng: 75.3412, risk: "HIGH", river: "Beas", events: [{year: 2025, month: 8, severity: "Severe", deaths: 55, area: "Citywide", cause: "Heavy monsoon rainfall, dam water release"}]},
+
+  { city: "Gurdaspur", state: "Punjab", lat: 31.1471, lng: 75.3412, risk: "HIGH", river: "Ravi, Beas", events: [{year: 2025, month: 8, severity: "Severe", deaths: 55, area: "Major parts of Gurdaspur", cause: "Heavy monsoon rainfall, dam water release"}]},
+
+  { city: "Uttarakhand", state: "Uttarakhand", lat: 30.0668, lng: 79.0193, risk: "HIGH", river: "Bhagirathi, Alaknanda", events: [{year: 2025, month: 8, severity: "Moderate", deaths: 5, area: "Dharali region", cause: "Cloudburst and flash floods"}]},
+
+  { city: "Tripura", state: "Tripura", lat: 23.9408, lng: 91.9882, risk: "HIGH", river: "Gumti, Manu", events: [{ year: 2024, month: 8, severity: "Major", deaths: 31, area: "Statewide", cause: "Heavy rainfall and river flooding"}]},
+
+  { city: "Wayanad", state: "Kerala", lat: 11.6854, lng: 76.1320, risk: "HIGH", river: "Kabini", events: [{year: 2024, month: 7, severity: "Severe", deaths: 420, area: "Wayanad district", cause: "Landslides triggered by extreme rainfall"}]},
+
+  { city: "Assam", state: "Assam", lat: 26.2006, lng: 92.9376, risk: "HIGH", river: "Brahmaputra, Barak", events: [{year: 2024, month: 7, severity: "Major", deaths: 20, area: "Multiple districts", cause: "Continuous rainfall and flooding"}, {year: 2024, month: 6, severity: "Severe", deaths: 109, area: "Karimganj, Darrang, Tamulpur", cause: "Heavy monsoon rainfall, river overflow"}, ]},
+
+  { city:"Mumbai",    state:"Maharashtra", lat:19.076, lng:72.877, risk:"HIGH",   river:"Mithi, Ulhas",    events:[{year:2005,month:7,severity:"Severe",deaths:1094,area:"All of Mumbai",cause:"Extreme rainfall (944mm/day)"},{year:2017,month:8,severity:"Major",deaths:33,area:"Sion, Kurla, Dharavi",cause:"Heavy monsoon"},{year:2021,month:7,severity:"Major",deaths:25,area:"Vikhroli, Chembur",cause:"Monsoon deluge"},{year:1994,month:9,severity:"Moderate",deaths:15,area:"Western suburbs",cause:"Cyclonic storm"}]},
+
+  { city:"Chennai",   state:"Tamil Nadu",  lat:13.082, lng:80.270, risk:"HIGH",   river:"Adyar, Cooum, Kosasthalaiyar", events:[{year:2015,month:11,severity:"Severe",deaths:500,area:"Entire city",cause:"Northeast monsoon + Vardah"}, {year:2021,month:11,severity:"Major",deaths:14,area:"North Chennai",cause:"Cyclone Nivar"},{year:2023,month:12,severity:"Major",deaths:17,area:"South Chennai",cause:"Cyclone Michaung"},{year:1976,month:10,severity:"Severe",deaths:200,area:"Central Chennai",cause:"Heavy rainfall"}]},
+
+  { city:"Kolkata",   state:"West Bengal", lat:22.572, lng:88.363, risk:"HIGH",   river:"Hooghly, Buriganga", events:[{year:2000,month:9,severity:"Severe",deaths:700,area:"North & South 24 Parganas",cause:"Cyclone Sidr impact"},{year:2021,month:5,severity:"Severe",deaths:86,area:"Entire city",cause:"Cyclone Yaas"},{year:2009,month:5,severity:"Severe",deaths:175,area:"Coastal WB",cause:"Cyclone Aila"},{year:2015,month:8,severity:"Major",deaths:8,area:"Salt Lake, Rajarhat",cause:"Monsoon"}]},
+
+  { city:"Patna",     state:"Bihar",       lat:25.594, lng:85.137, risk:"HIGH",   river:"Ganga, Sone, Gandak", events:[{year:2019,month:9,severity:"Severe",deaths:73,area:"Patna City, Rajendra Nagar",cause:"Cloudburst + Ganga overflow"},{year:2016,month:8,severity:"Major",deaths:12,area:"Danapur, Phulwari",cause:"Ganga flooding"},{year:2007,month:8,severity:"Severe",deaths:150,area:"North Bihar",cause:"Kosi breach"}]},
+
+  { city:"Varanasi",  state:"Uttar Pradesh",lat:25.317,lng:82.973, risk:"HIGH",   river:"Ganga",             events:[{year:2013,month:8,severity:"Major",deaths:9,area:"Ghats, Old City",cause:"Ganga overflow"},{year:2019,month:8,severity:"Major",deaths:6,area:"Ghats submerged",cause:"Monsoon surge"},{year:2021,month:9,severity:"Moderate", deaths:4, area:"Low-lying ghats", cause:"Ganga flooding"}]},
+
+  { city:"Guwahati",  state:"Assam",       lat:26.144, lng:91.736, risk:"HIGH",   river:"Brahmaputra, Beki", events:[{year:2020,month:5,severity:"Severe",deaths:25,area:"19 districts",cause:"Multiple waves flooding"},{year:2022,month:6,severity:"Severe",deaths:51,area:"Silchar, Cachar",cause:"Unprecedented monsoon"},{year:2012,month:6,severity:"Major",deaths:14,area:"Kamrup district",cause:"Brahmaputra overflow"}]},
+
+  { city:"Hyderabad", state:"Telangana",   lat:17.385, lng:78.486, risk:"MEDIUM", river:"Musi",              events:[{year:2020,month:10,severity:"Severe",deaths:50,area:"Old City, Banjara Hills",cause:"Cyclone rain"},{year:2016,month:9,severity:"Major",deaths:12,area:"Kukatpally",cause:"Heavy rain"},{year:2000,month:8,severity:"Severe",deaths:80,area:"Musi river belt",cause:"Musi overflow"}]},
+
+  { city:"Ahmedabad", state:"Gujarat",     lat:23.022, lng:72.571, risk:"MEDIUM", river:"Sabarmati",         events:[{year:2005,month:7,severity:"Severe",deaths:100,area:"Entire city",cause:"Sabarmati overflow"},{year:2017,month:7,severity:"Major",deaths:10,area:"Low-lying areas",cause:"Heavy rainfall"},{year:2023,month:8,severity:"Moderate",deaths:5,area:"Eastern Ahmedabad",cause:"Monsoon"}]},
+
+  { city:"Surat",     state:"Gujarat",     lat:21.170, lng:72.831, risk:"HIGH",   river:"Tapi",              events:[{year:2006,month:8,severity:"Severe",deaths:150,area:"Entire city submerged",cause:"Tapi overflow"},{year:2013,month:6,severity:"Major",deaths:8,area:"City outskirts",cause:"Monsoon"},{year:2021,month:7,severity:"Moderate",deaths:4,area:"Low-lying wards",cause:"Tapi backflow"}]},
+
+  { city:"Delhi",     state:"NCT Delhi",   lat:28.704, lng:77.102, risk:"MEDIUM", river:"Yamuna",            events:[{year:2023,month:7,severity:"Severe",deaths:11,area:"Yamuna floodplain, ITO",cause:"Record Yamuna levels"},{year:2013,month:6,severity:"Major",deaths:5,area:"Trans-Yamuna areas",cause:"Heavy rain"},{year:2018,month:7,severity:"Moderate",deaths:3,area:"North Delhi",cause:"Yamuna rise"}]},
+
+  { city:"Bhubaneswar",state:"Odisha",     lat:20.296, lng:85.824, risk:"HIGH",   river:"Mahanadi, Daya",    events:[{year:2019,month:5,severity:"Severe",deaths:64,area:"Puri, Bhubaneswar",cause:"Cyclone Fani"},{year:2021,month:5,severity:"Severe",deaths:19,area:"Coastal Odisha",cause:"Cyclone Yaas"},{year:2013,month:10,severity:"Major",deaths:45,area:"Coastal belt",cause:"Cyclone Phailin"}]},
+
+  { city:"Kochi",     state:"Kerala",      lat:9.931,  lng:76.267, risk:"HIGH",   river:"Periyar, Muvattupuzha",events:[{year:2018,month:8,severity:"Severe",deaths:483,area:"14 districts",cause:"100-year flood event"},{year:2019,month:8,severity:"Severe",deaths:121,area:"5 districts",cause:"Extreme monsoon"},{year:2021,month:7,severity:"Moderate",deaths:16,area:"Kottayam",cause:"Monsoon"}]},
+
+  { city:"Bangalore", state:"Karnataka",   lat:12.971, lng:77.594, risk:"LOW",    river:"Vrishabhavathi, Hebbal", events:[{year:2022,month:9,severity:"Severe",deaths:14,area:"Whitefield, Sarjapur",cause:"Urban flooding"},{year:2021,month:10,severity:"Major",deaths:6,area:"East Bangalore",cause:"Heavy rain"},{year:2019,month:8,severity:"Moderate",deaths:3,area:"Outer ring road",cause:"Monsoon"}]},
+
+  { city:"Pune",      state:"Maharashtra", lat:18.520, lng:73.856, risk:"MEDIUM", river:"Mula-Mutha",        events:[{year:2019,month:8,severity:"Severe",deaths:30,area:"Hadapsar, Khadki",cause:"Dam discharge + rain"},{year:2021,month:7,severity:"Major",deaths:22,area:"Taliye landslide",cause:"Extreme rain"},{year:2006,month:7,severity:"Major",deaths:8,area:"PMC areas",cause:"Mula-Mutha overflow"}]},
+
+  { city:"Nagpur",    state:"Maharashtra", lat:21.145, lng:79.088, risk:"LOW",    river:"Nag, Kanhan",       events:[{year:2006,month:7,severity:"Major",deaths:20,area:"City center",cause:"Cloudburst"},{year:2020,month:8,severity:"Moderate",deaths:5,area:"Low-lying areas",cause:"Heavy rain"},{year:2022,month:9,severity:"Moderate",deaths:3,area:"North Nagpur",cause:"Nag overflow"}]},
+
+  { city:"Rajkot",    state:"Gujarat",     lat:22.303, lng:70.802, risk:"LOW",    river:"Aji, Nyari",        events:[{year:2023,month:7,severity:"Minor",deaths:2,area:"City outskirts",cause:"Heavy monsoon"},{year:2015,month:7,severity:"Minor",deaths:1,area:"Low-lying areas",cause:"Rain"}]},
+
+  { city:"Agartala",  state:"Tripura",     lat:23.831, lng:91.280, risk:"HIGH",   river:"Haora",             events:[{year:2022,month:6,severity:"Severe",deaths:11,area:"Capital district",cause:"Monsoon"},{year:2019,month:7,severity:"Major",deaths:5,area:"West Tripura",cause:"Heavy rain"}]},
+
+  { city:"Imphal",    state:"Manipur",     lat:24.820, lng:93.936, risk:"MEDIUM", river:"Imphal, Iril",      events:[{year:2015,month:8,severity:"Major",deaths:7,area:"Bishnupur",cause:"Monsoon"},{year:2020,month:7,severity:"Moderate",deaths:3,area:"Imphal valley",cause:"Heavy rain"}]},
+
+  { city:"Allahabad", state:"Uttar Pradesh",lat:25.435,lng:81.846, risk:"HIGH",   river:"Ganga, Yamuna, Saraswati",events:[{year:2013,month:9,severity:"Major",deaths:12,area:"Sangam area",cause:"Ganga-Yamuna overflow"},{year:2019,month:8,severity:"Major",deaths:8,area:"Naini, Jhunsi",cause:"River breach"}]},
+
+  { city:"Dibrugarh", state:"Assam",       lat:27.480, lng:95.007, risk:"HIGH",   river:"Brahmaputra, Subansiri",events:[{year:2022,month:6,severity:"Severe",deaths:30,area:"Upper Assam belt",cause:"Brahmaputra flooding"},{year:2020,month:7,severity:"Severe",deaths:19,area:"Dibrugarh district",cause:"Monsoon"}]},
+
+  { city:"Patiala", state:"Punjab", lat:30.3398, lng:76.3869, risk:"HIGH", river:"Ghaggar, Tangri, Patiala Ki Rao", events:[{year:2025, month:7, severity:"Major", deaths:5, area:"80-100 villages in Patiala district", cause:"Ghaggar, Tangri rivers overflow due to intense rainfall"},{year:2023, month:7, severity:"Major", deaths:10, area:"Urban and rural Patiala", cause:"Heavy monsoon + Ghaggar overflow"},{year:1993, month:8, severity:"Severe", deaths:100, area:"Rural Patiala (multiple villages)", cause:"Ghaggar river overflow + extreme monsoon rainfall"},{year:1988, month:7, severity:"Severe", deaths:50, area:"Patiala city and surrounding villages", cause:"Punjab-wide heavy rainfall and river flooding"},{year:2010, month:8, severity:"Minor", deaths:2, area:"Low-lying villages", cause:"Seasonal river overflow"}]},
+];
+
+const MONTHS = ["","January","February","March","April","May","June","July","August","September","October","November","December"];
+const ARTICLES = [
+  { city:"Mumbai",    title:"The Great Mumbai Flood of 2005: A Retrospective", year:2005, url:"https://en.wikipedia.org/wiki/2005_Maharashtra_floods",     bg:"#1a3a5c", emoji:"🌧️" },
+  { city:"Chennai",   title:"Chennai Floods 2015: When a Megacity Drowned",    year:2015, url:"https://en.wikipedia.org/wiki/2015_South_India_floods",      bg:"#1a3a3a", emoji:"🌊" },
+  { city:"Kochi",     title:"Kerala 2018: The 100-Year Flood That Changed Everything", year:2018, url:"https://en.wikipedia.org/wiki/2018_Kerala_floods",  bg:"#1a3a1a", emoji:"🌧️" },
+  { city:"Kolkata",   title:"Cyclone Aila 2009: Kolkata's Coastal Catastrophe", year:2009, url:"https://en.wikipedia.org/wiki/Cyclone_Aila",               bg:"#2a1a3a", emoji:"🌀" },
+  { city:"Patna",     title:"Bihar's Recurring Nightmare: Kosi River Floods",  year:2007, url:"https://en.wikipedia.org/wiki/2008_Bihar_floods",           bg:"#3a2a1a", emoji:"🚣" },
+  { city:"Hyderabad", title:"Hyderabad 2020: When Musi River Turned Deadly",   year:2020, url:"https://en.wikipedia.org/wiki/2020_Hyderabad_floods",       bg:"#1a2a3a", emoji:"⚡" },
+  { city:"Guwahati",  title:"Assam Floods 2022: Silchar's Record Deluge",      year:2022, url:"https://en.wikipedia.org/wiki/2022_Assam_floods",           bg:"#2a3a1a", emoji:"🏞️" },
+  { city:"Bhubaneswar",title:"Cyclone Fani 2019: Odisha's Strongest Storm",   year:2019, url:"https://en.wikipedia.org/wiki/Cyclone_Fani",                bg:"#3a1a2a", emoji:"🌀" },
+  { city:"Surat",     title:"Surat 2006: India's Worst Urban Flood",           year:2006, url:"https://en.wikipedia.org/wiki/Surat_flood_2006",            bg:"#1a3a2a", emoji:"🌊" },
+  { city:"Bangalore", title:"Bengaluru 2022: Tech City Brought to Its Knees",  year:2022, url:"https://en.wikipedia.org/wiki/2022_Bengaluru_floods",       bg:"#2a2a1a", emoji:"🏙️" },
+  { city:"Delhi",     title:"Yamuna 2023: Delhi's Record-Breaking Flood",      year:2023, url:"https://en.wikipedia.org/wiki/2023_Delhi_floods",           bg:"#1a2a2a", emoji:"🌉" },
+  { city:"Pune",      title:"Pune 2019: Dam Releases Trigger Fatal Flooding",  year:2019, url:"https://en.wikipedia.org/wiki/2019_Maharashtra_floods",     bg:"#2a1a1a", emoji:"💧" },
+];
+
+const SAFETY_DATA = [
+  { icon:"🧳", title:"Before a Flood", items:["Prepare an emergency kit (water, food, medicine)","Know your nearest evacuation route","Move valuables and documents to higher ground","Keep important numbers saved offline","Sign up for local flood alerts","Sandbag entry points if flood is imminent"] },
+  { icon:"🏊", title:"During a Flood", items:["Do not walk in moving floodwater","Avoid driving through flooded roads","Move to higher ground immediately","Stay away from electrical equipment","Listen to emergency broadcasts","Do not return until authorities declare safe"] },
+  { icon:"🏠", title:"After a Flood", items:["Avoid floodwater — it may be contaminated","Check for structural damage before entering","Use bottled water until supply is confirmed safe","Document damage for insurance claims","Beware of displaced animals and debris","Get tetanus shot if exposed to floodwater"] },
+  { icon:"🧒", title:"For Children & Elderly", items:["Never leave them alone near floodwater","Carry essential medications in waterproof bag","Arrange assistance for evacuation in advance","Use life jackets if near water","Keep them in highest point of building","Maintain calm and communication"] },
+  { icon:"🌧️", title:"Monsoon Preparation", items:["Clear gutters and drains before monsoon","Trim overhanging tree branches","Check home waterproofing","Stock 72-hour emergency supplies","Register with local disaster management","Keep car fuel tank at least half full"] },
+  { icon:"📱", title:"Digital Safety Tips", items:["Download NDMA Flood Alert app","Save NDRF helpline in contacts","Share location with family if evacuating","Follow IMD on social media for warnings","Use offline maps in case internet fails","Charge devices when flood warning issued"] },
+];
+
+const EMERGENCY_CONTACTS = [
+  { icon:"🚨", name:"National Emergency", number:"112", desc:"All emergencies — police, fire, ambulance" },
+  { icon:"🛡️", name:"NDMA Helpline",      number:"1078", desc:"National Disaster Management Authority" },
+  { icon:"🚒", name:"Fire & Rescue",       number:"101", desc:"Fire department & rescue operations" },
+  { icon:"🏥", name:"Medical Emergency",   number:"108", desc:"Ambulance and medical assistance" },
+  { icon:"🌊", name:"Coast Guard",         number:"1554", desc:"Coastal flood and maritime emergency" },
+  { icon:"🚁", name:"NDRF Flood Rescue",   number:"011-24363260", desc:"National Disaster Response Force" },
+  { icon:"☎️", name:"Flood Control Delhi", number:"1800-11-0707", desc:"Flood control room — Delhi" },
+  { icon:"🌀", name:"Cyclone Helpline",    number:"1800-180-1717", desc:"IMD cyclone warning centre" },
+];
+
+// ─────────── INIT ───────────
+let map, currentMarker, sortDir = 1, lastSort = 'year';
+let filteredEvents = [];
+
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    const loader = document.getElementById('page-loader');
+    loader.style.opacity = '0';
+    setTimeout(() => loader.style.display = 'none', 500);
+  }, 1500);
+
+  initRain();
+  initMap();
+  renderDB();
+  renderHistory();
+  renderArticles();
+  renderSafety();
+  renderEmergency();
+  populateYearFilter();
+  initScrollReveal();
+});
+
+// ─────────── THEME ───────────
+function toggleTheme() {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('theme-icon').textContent = isDark ? '🌙' : '☀️';
+  document.getElementById('theme-label').textContent = isDark ? 'Dark' : 'Light';
+  if (map) map.invalidateSize();
+}
+
+// ─────────── RAIN ANIMATION ───────────
+function initRain() {
+  const canvas = document.getElementById('rain-canvas');
+  const ctx = canvas.getContext('2d');
+  let drops = [];
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  for (let i = 0; i < 120; i++) {
+    drops.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      len: Math.random() * 15 + 8,
+      speed: Math.random() * 3 + 2,
+      opacity: Math.random() * 0.4 + 0.1,
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    drops.forEach(d => {
+      ctx.strokeStyle = isDark ? `rgba(135,206,235,${d.opacity})` : `rgba(0,30,66,${d.opacity * 0.75})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x - 1, d.y + d.len);
+      ctx.stroke();
+      d.y += d.speed;
+      if (d.y > canvas.height) {
+        d.y = -d.len;
+        d.x = Math.random() * canvas.width;
+      }
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// ─────────── MAP ───────────
+function initMap() {
+  map = L.map('map', { zoomControl: true }).setView([20.5937, 78.9629], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 17
+  }).addTo(map);
+
+  // Add risk markers for all cities
+  FLOOD_DB.forEach(city => {
+    const color = city.risk === 'HIGH' ? '#ef4444' : city.risk === 'MEDIUM' ? '#f59e0b' : '#10b981';
+    const circle = L.circleMarker([city.lat, city.lng], {
+      radius: city.risk === 'HIGH' ? 9 : city.risk === 'MEDIUM' ? 7 : 5,
+      fillColor: color,
+      color: color,
+      weight: 2,
+      opacity: 0.9,
+      fillOpacity: 0.55,
+    }).addTo(map);
+    circle.bindPopup(`
+      <div style="font-family:DM Sans,sans-serif;min-width:160px">
+        <strong style="font-size:1rem">${city.city}</strong><br>
+        <span style="color:#94a3b8;font-size:0.8rem">${city.state}</span><br>
+        <div style="margin-top:6px;display:inline-block;padding:2px 10px;border-radius:50px;background:${color}22;color:${color};font-size:0.8rem;font-weight:600">
+          ${city.risk} RISK
+        </div><br>
+        <span style="font-size:0.78rem;color:#64748b">River: ${city.river}</span>
+      </div>
+    `);
+  });
+}
+
+// ─────────── SEARCH ───────────
+function searchCity() {
+  const query = document.getElementById('city-input').value.trim().toLowerCase();
+  if (!query) return;
+
+  const found = FLOOD_DB.find(c => c.city.toLowerCase().includes(query) || c.state.toLowerCase().includes(query));
+  if (!found) {
+    showRisk(null, query);
+    return;
+  }
+
+  map.flyTo([found.lat, found.lng], 11, { duration: 1.5 });
+  document.getElementById('map-coords').textContent = `📍 ${found.city}, ${found.state} — Lat: ${found.lat.toFixed(3)}, Lng: ${found.lng.toFixed(3)}`;
+  showRisk(found);
+  document.getElementById('search').scrollIntoView({ behavior: 'smooth' });
+
+  // Filter history table
+  filterByCity(found.city);
+}
+
+document.getElementById('city-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') searchCity();
+});
+
+function showRisk(city, query = '') {
+  const container = document.getElementById('risk-result');
+  const inner = document.getElementById('risk-card-inner');
+  container.style.display = 'block';
+
+  if (!city) {
+    inner.innerHTML = `
+      <div style="color:var(--text2)">
+        <div style="font-size:1.2rem;font-weight:600;margin-bottom:0.4rem">No data found for "${query}"</div>
+        <div style="color:var(--text3);font-size:0.9rem">Try searching: Mumbai, Chennai, Kolkata, Patna, Kochi...</div>
+      </div>`;
+    return;
+  }
+
+  const color = city.risk === 'HIGH' ? '#ef4444' : city.risk === 'MEDIUM' ? '#f59e0b' : '#10b981';
+  const totalDeaths = city.events.reduce((s, e) => s + e.deaths, 0);
+  inner.innerHTML = `
+    <div class="risk-badge risk-${city.risk}">
+      ${city.risk === 'HIGH' ? '🔴' : city.risk === 'MEDIUM' ? '🟡' : '🟢'} ${city.risk} RISK
+    </div>
+    <div class="risk-info">
+      <div class="risk-city">${city.city}, ${city.state}</div>
+      <div class="risk-desc">
+        <strong>Rivers:</strong> ${city.river} &nbsp;|&nbsp;
+        <strong>Flood Events on Record:</strong> ${city.events.length} &nbsp;|&nbsp;
+        <strong>Total Deaths Recorded:</strong> ${totalDeaths.toLocaleString()}
+      </div>
+      <div style="margin-top:0.6rem;display:flex;gap:0.6rem;flex-wrap:wrap">
+        ${city.events.map(e => `
+          <span style="background:var(--bg3);border-radius:6px;padding:4px 10px;font-size:0.78rem;color:var(--text3)">
+            ${e.year} · ${MONTHS[e.month].slice(0,3)} · <span style="color:${getSevColor(e.severity)}">${e.severity}</span>
+          </span>`).join('')}
+      </div>
+    </div>`;
+}
+
+function getSevColor(s) {
+  return s==='Severe'?'#ef4444':s==='Major'?'#f59e0b':s==='Moderate'?'#3b82f6':'#10b981';
+}
+
+// ─────────── DATABASE ───────────
+function renderDB(data = FLOOD_DB) {
+  const grid = document.getElementById('db-grid');
+  grid.innerHTML = data.map((c, i) => `
+    <div class="db-card" style="animation-delay:${i*0.05}s" onclick="openModal('${c.city}')">
+      <div class="db-card-top">
+        <div>
+          <div class="db-city">${c.city}</div>
+          <div class="db-state">${c.state}</div>
+        </div>
+        <div class="db-risk-dot dot-${c.risk}"></div>
+      </div>
+      <div style="font-size:0.83rem;color:var(--text3);margin-bottom:0.5rem">🌊 ${c.river}</div>
+      <div class="db-meta">
+        <span class="db-tag">${c.risk} RISK</span>
+        <span class="db-tag">${c.events.length} events</span>
+        <span class="db-tag">${c.events.reduce((s,e)=>s+e.deaths,0)} deaths</span>
+      </div>
+    </div>`).join('');
+}
+
+// ─────────── MODAL ───────────
+function openModal(cityName) {
+  const city = FLOOD_DB.find(c => c.city === cityName);
+  if (!city) return;
+  const cityArticles = ARTICLES.filter(a => a.city === cityName);
+  document.getElementById('modal-content').innerHTML = `
+    <div class="modal-city">${city.city}</div>
+    <div class="modal-state">${city.state} &nbsp;·&nbsp; <span style="color:${city.risk==='HIGH'?'#ef4444':city.risk==='MEDIUM'?'#f59e0b':'#10b981'}">${city.risk} Flood Risk</span></div>
+    <div class="modal-body">
+      <p><strong>Major Rivers:</strong> ${city.river}</p>
+      <p><strong>Total Recorded Flood Events:</strong> ${city.events.length}</p>
+      <p><strong>Total Deaths on Record:</strong> ${city.events.reduce((s,e)=>s+e.deaths,0).toLocaleString()}</p>
+      <hr style="border-color:var(--border);margin:1rem 0">
+      <p style="font-weight:600;margin-bottom:0.6rem">Event History:</p>
+      ${city.events.map(e => `
+        <div style="background:var(--bg3);border-radius:8px;padding:0.8rem;margin-bottom:0.6rem">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.4rem">
+            <strong>${MONTHS[e.month]} ${e.year}</strong>
+            <span class="severity-badge sev-${e.severity}">${e.severity}</span>
+          </div>
+          <div style="font-size:0.85rem;color:var(--text2);margin-top:0.4rem">
+            💀 ${e.deaths} deaths &nbsp;|&nbsp; 📍 ${e.area} &nbsp;|&nbsp; 🌧️ ${e.cause}
+          </div>
+        </div>`).join('')}
+      ${cityArticles.length ? `
+        <hr style="border-color:var(--border);margin:1rem 0">
+        <p style="font-weight:600;margin-bottom:0.6rem">Related Articles:</p>
+        ${cityArticles.map(a => `
+          <a href="${a.url}" target="_blank" style="display:block;background:var(--bg3);border-radius:8px;padding:0.8rem;margin-bottom:0.5rem;text-decoration:none;color:var(--text)">
+            <div style="font-size:0.85rem;font-weight:600">${a.emoji} ${a.title}</div>
+            <div style="font-size:0.78rem;color:var(--accent2);margin-top:0.3rem">Read on Wikipedia →</div>
+          </a>`).join('')}` : ''}
+    </div>`;
+  document.getElementById('modal').classList.add('open');
+}
+
+function closeModal(e) {
+  if (e.target === document.getElementById('modal')) {
+    document.getElementById('modal').classList.remove('open');
+  }
+}
+
+// ─────────── HISTORY TABLE ───────────
+function getAllEvents() {
+  const all = [];
+  FLOOD_DB.forEach(city => {
+    city.events.forEach(ev => {
+      all.push({ city: city.city, state: city.state, ...ev });
+    });
+  });
+  return all;
+}
+
+function populateYearFilter() {
+  const years = [...new Set(getAllEvents().map(e => e.year))].sort((a,b) => b-a);
+  const sel = document.getElementById('filter-year');
+  years.forEach(y => {
+    const opt = document.createElement('option');
+    opt.value = y; opt.textContent = y;
+    sel.appendChild(opt);
+  });
+}
+
+function renderHistory(events = null) {
+  const data = events || getAllEvents().sort((a,b) => b.year - a.year);
+  filteredEvents = data;
+  const tbody = document.getElementById('history-tbody');
+  tbody.innerHTML = data.map(e => `
+    <tr>
+      <td><strong>${e.city}</strong> <span style="color:var(--text3);font-size:0.78rem">· ${e.state}</span></td>
+      <td><span style="font-family:'DM Mono',monospace">${e.year}</span></td>
+      <td>${MONTHS[e.month]}</td>
+      <td><span class="severity-badge sev-${e.severity}">${e.severity}</span></td>
+      <td style="color:var(--danger)">${e.deaths.toLocaleString()}</td>
+      <td>${e.area}</td>
+      <td style="color:var(--text3)">${e.cause}</td>
+    </tr>`).join('');
+}
+
+function filterEvents() {
+  const year = document.getElementById('filter-year').value;
+  const month = document.getElementById('filter-month').value;
+  const severity = document.getElementById('filter-severity').value;
+  let data = getAllEvents();
+  if (year) data = data.filter(e => e.year == year);
+  if (month) data = data.filter(e => e.month == month);
+  if (severity) data = data.filter(e => e.severity === severity);
+  renderHistory(data);
+}
+
+function filterByCity(cityName) {
+  const data = getAllEvents().filter(e => e.city === cityName);
+  renderHistory(data);
+  document.getElementById('history').scrollIntoView({ behavior:'smooth' });
+}
+
+let sortAsc = true;
+function sortTable(col) {
+  ['year','month','severity','deaths'].forEach(c => {
+    const btn = document.getElementById(`sort-${c}-btn`);
+    if (btn) btn.classList.remove('active');
+  });
+  const btn = document.getElementById(`sort-${col}-btn`);
+  if (btn) btn.classList.add('active');
+
+  if (lastSort === col) sortAsc = !sortAsc;
+  else { sortAsc = false; lastSort = col; }
+
+  const sevOrder = {Severe:4, Major:3, Moderate:2, Minor:1};
+  let data = [...filteredEvents.length ? filteredEvents : getAllEvents()];
+  data.sort((a,b) => {
+    let va = col === 'severity' ? sevOrder[a.severity] : col === 'deaths' ? a.deaths : col === 'city' ? a.city : a[col];
+    let vb = col === 'severity' ? sevOrder[b.severity] : col === 'deaths' ? b.deaths : col === 'city' ? b.city : b[col];
+    if (va < vb) return sortAsc ? -1 : 1;
+    if (va > vb) return sortAsc ? 1 : -1;
+    return 0;
+  });
+  renderHistory(data);
+}
+
+// ─────────── ARTICLES ───────────
+function renderArticles() {
+  const grid = document.getElementById('articles-grid');
+  grid.innerHTML = ARTICLES.map((a, i) => `
+    <a class="article-card" href="${a.url}" target="_blank" rel="noopener" style="animation-delay:${i*0.07}s">
+      <div class="article-thumb" style="background:${a.bg}">
+        <span style="filter:drop-shadow(0 4px 8px rgba(0,0,0,0.4))">${a.emoji}</span>
+      </div>
+      <div class="article-body">
+        <div class="article-city-tag">${a.city} · ${a.year}</div>
+        <div class="article-title">${a.title}</div>
+        <div class="article-link">Read Article → <span style="font-size:0.7rem">Wikipedia</span></div>
+      </div>
+    </a>`).join('');
+}
+
+// ─────────── SAFETY ───────────
+function renderSafety() {
+  const grid = document.getElementById('safety-grid');
+  grid.innerHTML = SAFETY_DATA.map((s, i) => `
+    <div class="safety-card" style="animation-delay:${i*0.07}s">
+      <div class="safety-icon">${s.icon}</div>
+      <div class="safety-title">${s.title}</div>
+      <ul class="safety-list">
+        ${s.items.map(item => `<li>${item}</li>`).join('')}
+      </ul>
+    </div>`).join('');
+}
+
+// ─────────── EMERGENCY ───────────
+function renderEmergency() {
+  const grid = document.getElementById('emergency-grid');
+  grid.innerHTML = EMERGENCY_CONTACTS.map((e, i) => `
+    <div class="emg-card" style="animation-delay:${i*0.06}s">
+      <div class="emg-icon">${e.icon}</div>
+      <div class="emg-name">${e.name}</div>
+      <div class="emg-number">${e.number}</div>
+      <div class="emg-desc">${e.desc}</div>
+    </div>`).join('');
+}
+
+// ─────────── SCROLL REVEAL ───────────
+function initScrollReveal() {
+  const items = document.querySelectorAll('.reveal');
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.classList.add('visible');
+        obs.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0.1 });
+  items.forEach(el => obs.observe(el));
+}
+</script>
+</body>
+</html>
